@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy (host)
+        run: cargo host-clippy -- -D warnings
+      - name: Test (host)
+        run: cargo host-test
+      - name: Clippy (firmware)
+        run: cargo fw-clippy -- -D warnings
+      - name: Build (firmware, debug)
+        run: cargo fw-build
+      - name: Build (firmware, release)
+        run: cargo fw-build --release

@@ -3,6 +3,7 @@
 
 use aligned::{Aligned, A8};
 use core::arch::asm;
+use core::ptr::addr_of_mut;
 use core::sync::atomic::AtomicBool;
 use pico_hal::gpio::Gpio;
 use pico_hal::resets::Resets;
@@ -61,8 +62,12 @@ pub fn main() -> ! {
     systick::init(1000 * 1000);
     systick::enable_interrupt();
     unsafe {
-        boot_core1(core1_main, CORE1_STACK.as_mut());
+        boot_core1(core1_main, (*addr_of_mut!(CORE1_STACK)).as_mut());
     }
 
-    loop {}
+    loop {
+        unsafe {
+            asm!("wfi");
+        }
+    }
 }

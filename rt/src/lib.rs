@@ -1,25 +1,20 @@
 #![cfg_attr(not(test), no_std)]
 
-extern crate alloc;
-
-mod allocator;
-pub mod process;
-mod spin_lock;
-pub mod task;
-
-use crate::allocator::LockedAllocator;
 use core::arch::{asm, naked_asm};
 use core::panic::PanicInfo;
 use core::ptr;
-use core::ptr::{addr_of, addr_of_mut};
-
-#[global_allocator]
-static GLOBAL_ALLOCATOR: LockedAllocator = LockedAllocator::new();
+use core::ptr::addr_of_mut;
 
 #[link_section = ".boot_loader"]
 #[used]
 pub static BOOT_LOADER: [u8; 256] = rp2040_boot2::BOOT_LOADER_W25Q080;
 
+/// Entry point placed in the reset vector.
+///
+/// # Safety
+///
+/// Must only be entered by the hardware on reset, before any other Rust code runs,
+/// because it overwrites `.bss` and `.data`.
 #[no_mangle]
 pub unsafe extern "C" fn Reset() -> ! {
     extern "C" {
@@ -28,7 +23,6 @@ pub unsafe extern "C" fn Reset() -> ! {
         static mut _sdata: u8;
         static mut _edata: u8;
         static _sidata: u8;
-        static _heap_start: u8;
     }
 
     let sbss = addr_of_mut!(_sbss);
@@ -43,12 +37,6 @@ pub unsafe extern "C" fn Reset() -> ! {
     let count = edata as usize - sdata as usize;
     ptr::copy_nonoverlapping(sidata, sdata, count);
 
-    let heap_start = addr_of!(_heap_start) as usize;
-    GLOBAL_ALLOCATOR
-        .0
-        .lock()
-        .init(heap_start, heap_start + 0x2000);
-
     extern "Rust" {
         fn main() -> !;
     }
@@ -56,12 +44,18 @@ pub unsafe extern "C" fn Reset() -> ! {
     main()
 }
 
+/// Launches core 1 through the boot ROM FIFO handshake.
+///
+/// # Safety
+///
+/// Must be called once from core 0 while core 1 is still waiting in the boot ROM.
+/// `core1_stack` must stay valid and unused by anything else for as long as core 1 runs.
 pub unsafe fn boot_core1(core1_main_func: extern "C" fn() -> !, core1_stack: &mut [u8]) {
     extern "C" {
         static mut _reset_vector: u8;
     }
-    let reset_vector = unsafe { addr_of_mut!(_reset_vector) as usize };
-    let sp = unsafe { core1_stack.as_ptr() as usize + core1_stack.len() };
+    let reset_vector = addr_of_mut!(_reset_vector) as usize;
+    let sp = core1_stack.as_ptr() as usize + core1_stack.len();
     // 0x1: Thumb mode
     let entry_point = core1_main_func as *const () as usize | 0x1;
     let cmds: [usize; 6] = [0, 0, 1, reset_vector, sp, entry_point];
@@ -167,14 +161,23 @@ pub static EXCEPTIONS: [Vector; 14] = [
 
 #[no_mangle]
 pub extern "C" fn DefaultExceptionHandler() {
-    loop {}
+    loop {
+        core::hint::spin_loop();
+    }
 }
 
 #[no_mangle]
 pub extern "C" fn DefaultMainCore1Func() {
-    loop {}
+    loop {
+        core::hint::spin_loop();
+    }
 }
 
+/// SVCall exception handler that switches between the kernel and a process.
+///
+/// # Safety
+///
+/// Must only be invoked by the hardware as the SVCall exception handler.
 #[no_mangle]
 #[unsafe(naked)]
 pub unsafe extern "C" fn SVCall() {

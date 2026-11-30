@@ -1,4 +1,3 @@
-use cc::Build;
 use std::io::Write;
 
 fn main() {
@@ -9,8 +8,5 @@ fn main() {
         .unwrap();
     println!("cargo:rustc-link-search={}", out.display());
 
-    Build::new().file("src/asm.s").compile("asm");
-
     println!("cargo:rerun-if-changed=link.ld");
-    println!("cargo:rerun-if-changed=src/asm.s");
 }

@@ -1,0 +1,12 @@
+# Firmware is built for the RP2350 (Cortex-M33). No default build target is set,
+# so plain `cargo` commands run on the host; use the aliases below for firmware.
+[target."thumbv8m.main-none-eabi"]
+rustflags = [
+    "-C", "link-arg=-Tlink.ld",
+]
+
+[alias]
+fw-build = "build --target thumbv8m.main-none-eabi --workspace"
+fw-clippy = "clippy --target thumbv8m.main-none-eabi --workspace"
+host-test = "test -p util"
+host-clippy = "clippy -p util --all-targets"

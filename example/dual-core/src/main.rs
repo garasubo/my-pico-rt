@@ -1,9 +1,8 @@
 #![no_std]
 #![no_main]
 
-extern crate alloc;
-
 use aligned::{Aligned, A8};
+use core::ptr::addr_of_mut;
 use pico_hal::gpio::Gpio;
 use pico_hal::resets::Resets;
 use pico_hal::{clock, systick, uart};
@@ -34,7 +33,7 @@ pub fn main() -> ! {
     let gpio = Gpio::new();
     gpio.wait_gpio_reset_done(&resets);
     gpio.set_output_enable(6);
-    unsafe { boot_core1(core1_main, CORE1_STACK.as_mut()) };
+    unsafe { boot_core1(core1_main, (*addr_of_mut!(CORE1_STACK)).as_mut()) };
     gpio.set_high(6);
     let mut flag = true;
     systick::init(1000 * 1000);
