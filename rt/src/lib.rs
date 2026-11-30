@@ -1,5 +1,4 @@
 #![cfg_attr(not(test), no_std)]
-#![feature(naked_functions)]
 
 extern crate alloc;
 
@@ -9,7 +8,7 @@ mod spin_lock;
 pub mod task;
 
 use crate::allocator::LockedAllocator;
-use core::arch::asm;
+use core::arch::{asm, naked_asm};
 use core::panic::PanicInfo;
 use core::ptr;
 use core::ptr::{addr_of, addr_of_mut};
@@ -177,9 +176,9 @@ pub extern "C" fn DefaultMainCore1Func() {
 }
 
 #[no_mangle]
-#[naked]
+#[unsafe(naked)]
 pub unsafe extern "C" fn SVCall() {
-    asm!(
+    naked_asm!(
         "
         ldr r0, 100f
         cmp lr, r0
@@ -187,7 +186,7 @@ pub unsafe extern "C" fn SVCall() {
 
         movs r0, #1
         msr CONTROL, r0
-        isb,
+        isb
         ldr r0, 200f
         mov lr, r0
         bx lr
@@ -206,6 +205,5 @@ pub unsafe extern "C" fn SVCall() {
     200:
         .word 0xfffffffd
     ",
-        options(noreturn),
     );
 }
